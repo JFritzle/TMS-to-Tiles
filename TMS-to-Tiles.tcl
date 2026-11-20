@@ -1,10 +1,6 @@
 # Download and compose TMS server tiles
 # =====================================
 
-# Important:
-# - Only new "tasks" server type supported!
-# - At least Java version 17 required!
-
 # Notes:
 # - Additional user settings file is mandatory!
 #   Name of file = this script's full path
@@ -25,7 +21,7 @@ if {[encoding system] != "utf-8"} {
 package require Tk
 wm withdraw .
 
-set version "2026-10-29"
+set version 2026-11-20
 set script [file normalize [info script]]
 set title [file tail $script]
 
@@ -184,7 +180,6 @@ foreach {item option value} {
 . selectforeground $colorHighlightText
 TButton borderwidth 2
 TButton padding "{0 -2 0 $yb}"
-TCombobox arrowsize 15
 TCombobox padding 0
 TCheckbutton padding "{0 $yc}"
 TRadiobutton padding "{0 $yc}"
@@ -200,8 +195,13 @@ TCombobox selectbackground {!focus $colorWindow}
 TCombobox selectforeground {!focus $colorWindowText}
 TCheckbutton background {focus $colorFocus}
 TRadiobutton background {focus $colorFocus}
-Arrow.TButton bordercolor {focus $colorWindowFrame}
 } {style map $item -$option [eval list {*}$value]}
+
+# Arrow down button
+
+style layout TDownbutton {Downbutton.downarrow -sticky ns}
+style configure TDownbutton {*}[style configure TCombobox -arrowsize]
+style map TDownbutton {*}[style map TButton]
 
 # Global widget bindings
 
@@ -214,17 +214,6 @@ bind Scale <MouseWheel> {scale_updown %W [expr %D>0?+1:-1]}
 bind Scale <Button-4> {scale_updown %W -1}
 bind Scale <Button-5> {scale_updown %W +1}
 bind Scale <Button-1> {+focus %W}
-
-# Bitmap arrow down
-
-image create bitmap ArrowDown -data {
-  #define x_width 9
-  #define x_height 7
-  static char x_bits[] = {
-  0x00,0xfe,0x00,0xfe,0xff,0xff,0xfe,0xfe,0x7c,0xfe,0x38,0xfe,0x10,0xfe
-  };
-}
-
 
 # Recursively find children
 
@@ -308,11 +297,11 @@ if {![info exists locale]} {
 set file [file rootname $script].ini
 if {![file exist $file]} {
   messagebox -title $title -icon error \
-	-message "[mc i01 [file tail $file]]"
+	-message [mc i01 [file tail $file]]
   exit
 } elseif {[catch {source $file} result]} {
   messagebox -title $title -icon error \
-	-message "[mc i00 [file tail $file]]:\n$result"
+	-message [mc i00 [file tail $file]]:\n$result
   exit
 }
 
@@ -359,17 +348,17 @@ cd $cwd
 if {$tcl_platform(os) == "Windows NT"} {
   package require registry
   if {![info exists env(TMP)]} {set env(TMP) $env(HOME)]}
-  append env(TMP) \\[format "TMS%8.8x" [pid]]
+  append env(TMP) \\[format TMS%8.8x [pid]]
   set tmpdir [file normalize $env(TMP)]
   set nprocs $env(NUMBER_OF_PROCESSORS)
 } elseif {$tcl_platform(os) == "Linux"} {
   if {![info exists env(TMPDIR)]} {set env(TMPDIR) /tmp}
-  append env(TMPDIR) /[format "TMS%8.8x" [pid]]
+  append env(TMPDIR) /[format TMS%8.8x [pid]]
   set tmpdir $env(TMPDIR)
   set nprocs [exec /usr/bin/nproc]
 } elseif {$tcl_platform(os) == "Darwin"} {
   if {![info exists env(TMPDIR)]} {set env(TMPDIR) /tmp}
-  append env(TMPDIR) /[format "TMS%8.8x" [pid]]
+  append env(TMPDIR) /[format TMS%8.8x [pid]]
   set tmpdir $env(TMPDIR)
   set nprocs [exec sysctl -n hw.ncpu]
 } else {
@@ -503,14 +492,18 @@ foreach item {Consolas "Ubuntu Mono" "Noto Mono" "Liberation Mono" "SF Mono"} {
   set family $item
   break
 }
-font create console_font -family $family -size ${console.font.size}
+font create ConsoleFont -family $family -size ${console.font.size}
 
-text .konsole.txt -font console_font -wrap none -setgrid 1 \
+text .konsole.txt -font ConsoleFont -wrap none -setgrid 1 \
 	-state disabled -undo 0 -bg white \
 	-width 120 -xscrollcommand {.konsole.sbx set} \
 	-height 24 -yscrollcommand {.konsole.sby set}
-scrollbar .konsole.sbx -orient horizontal -command {.konsole.txt xview}
-scrollbar .konsole.sby -orient vertical   -command {.konsole.txt yview}
+style layout H.Console.TScrollbar [style layout Horizontal.TScrollbar]
+scrollbar .konsole.sbx -command {.konsole.txt xview} -orient horizontal \
+	-style H.Console.TScrollbar
+style layout V.Console.TScrollbar [style layout Vertical.TScrollbar]
+scrollbar .konsole.sby -command {.konsole.txt yview} -orient vertical \
+	-style V.Console.TScrollbar
 grid .konsole.txt -row 1 -column 1 -sticky nswe
 grid .konsole.sby -row 1 -column 2 -sticky ns
 grid .konsole.sbx -row 2 -column 1 -sticky we
@@ -535,36 +528,43 @@ bind .konsole <Control-KP_Subtract> {console_font_size_incr -1}
 
 bind .konsole <Configure> {
   if {"%W" != ".konsole"} continue
-  scan [wm geometry %W] "%%dx%%d+%%d+%%d" cols rows x y
+  scan [wm geometry %W] %%dx%%d+%%d+%%d cols rows x y
   set console.geometry "$x $y $cols $rows"
 }
 
 proc console_font_size_incr {incr} {
   set px [.konsole.txt xview]
   set py [.konsole.txt yview]
-  set size [font configure console_font -size]
+  set size [font configure ConsoleFont -size]
   incr size $incr
   if {$size < 5 || $size > 20} return
-  font configure console_font -size $size
+  font configure ConsoleFont -size $size
   set ::console.font.size $size
+  set height [font metrics ConsoleFont -linespace]
+  style configure Console.TScrollbar -arrowsize $height
   update idletasks
   .konsole.txt xview moveto [lindex $px 0]
   .konsole.txt yview moveto [lindex $py 0]
 }
+console_font_size_incr 0
 
 proc console_write {text} {
   .konsole.txt configure -state normal
-  foreach item [split $text \n] {
-    if {[string index $item 0] == "\r"} {
+  if {$text == ""} {
+    .konsole.txt insert end \n
+  } else {
+    foreach item [split $text \n] {
+      if {[string index $item 0] == "\r"} {
 	set item [string range $item 1 end]
 	.konsole.txt delete end-2l end-1l
-    }
-    if {[string index $item end] == "\b"} {
+      }
+      if {[string index $item end] == "\b"} {
 	set item [string range $item 0 end-1]
-    } else {
+      } else {
 	append item \n
+      }
+      .konsole.txt insert end $item
     }
-    .konsole.txt insert end $item
   }
   .konsole.txt configure -state disabled
   if {[winfo ismapped .konsole]} {.konsole.txt see end}
@@ -647,8 +647,7 @@ if {$tcl_platform(os) == "Windows NT" &&
 set java_version 0
 set java_string unknown
 set command [list $java_cmd -version]
-set rc [catch "exec $command 2>@1" result]
-if {!$rc} {
+if {![catch "exec $command 2>@1" result]} {
   set line [lindex [split $result \n] 0]
   regsub -nocase {^.* version "(.*)".*$} $line {\1} data
   set java_string $data
@@ -660,7 +659,7 @@ if {!$rc} {
   }
 }
 
-if {$rc || $java_version == 0} \
+if {$java_version == 0} \
   {error_message [mc e08 Java [get_shell_command $command] $result] exit}
 
 # Check minimum required Java version
@@ -675,7 +674,7 @@ if {$java_version < $java_version_min} \
 set server_version 0
 set server_string unknown
 set command [list $java_cmd -jar $server_jar -help]
-set rc [catch "exec $command 2>@1" result]
+catch "exec $command 2>@1" result
 foreach line [split $result \n] {
   if {![regexp -nocase {^(?:.* version: )([0-9.]+)$} $line "" data]} continue
   set server_string $data
@@ -686,7 +685,7 @@ foreach line [split $result \n] {
   break
 }
 
-if {$rc || $server_version == 0} \
+if {$server_version == 0} \
   {error_message [mc e08 Server [get_shell_command $command] $result] exit}
 if {$server_version < 220000} \
   {error_message [mc e07 "Mapsforge Server" $server_string 0.22.0.0] exit}
@@ -798,9 +797,9 @@ if {$gm == "" && $magick == ""} {error_message [mc e09] exit}
 
 # Hyperlink to home page
 
-font create hyperfont {*}[font configure TkDefaultFont] -underline 1
+font create HyperFont {*}[font configure TkDefaultFont] -underline 1
 proc hyperlink {widget url} {
-  $widget configure -font hyperfont -fg blue
+  $widget configure -font HyperFont -fg blue
   tooltip $widget $url
   switch $::tcl_platform(os) {
     "Windows NT" {set exec "exec cmd.exe /C START {} $url"}
@@ -873,7 +872,7 @@ pack .r -anchor nw
 
 # X and Y range
 
-labelframe .xyrange -labelanchor w -text [mc l21]:
+labelframe .xyrange -labelanchor w -text [mc l21]
 pack .xyrange -in .r -fill x -pady 1
 combobox .xyrange.values -width 24 -values [list [mc v22] [mc v23]]
 if {[info exists xyrange.mode]} {.xyrange.values current ${::xyrange.mode}}
@@ -897,12 +896,12 @@ proc switch_xyrange {} {
 
 # Tiles
 
-labelframe .tiles -text [mc l22]:
+labelframe .tiles -text [mc l22]
 pack .tiles -in .r -fill x
 
 # Coordinates
 
-labelframe .coord -text [mc l23]:
+labelframe .coord -text [mc l23]
 pack .coord -in .r -fill x
 
 # Common widgets for tiles/coordinates
@@ -931,7 +930,7 @@ foreach item {tiles coord} {
 
 # Zoom level
 
-labelframe .zoom -labelanchor w -text [mc l24]:
+labelframe .zoom -labelanchor w -text [mc l24]
 pack .zoom -in .r -fill x -pady 1
 scale .zoom.scale -from $min_zoom_level -to $max_zoom_level -resolution 1 \
 	-orient horizontal -variable zoom.level -command scale_zoom
@@ -954,10 +953,10 @@ proc scale_zoom {zoom} {
   set coord_ymax "Y max ≤ +$ymax ([mc t23 0 $ymax°])"
   foreach item {tiles coord} {
     set widget .${item}
-    eval tooltip $widget.xmine "\$${item}_xmin"
-    eval tooltip $widget.xmaxe "\$${item}_xmax"
-    eval tooltip $widget.ymine "\$${item}_ymin"
-    eval tooltip $widget.ymaxe "\$${item}_ymax"
+    eval tooltip $widget.xmine \$${item}_xmin
+    eval tooltip $widget.xmaxe \$${item}_xmax
+    eval tooltip $widget.ymine \$${item}_ymin
+    eval tooltip $widget.ymaxe \$${item}_ymax
   }
   set count [expr $tmax+1]
   tooltip .zoom.scale [mc t25 $tmax $count $count]
@@ -1025,7 +1024,7 @@ proc validate_tiles {widget tile} {
     set value [expr atan(sinh($pi*(1.-2.*$tile/$max)))]
     set value [expr $value*180./$pi]
   }
-  set ::$variable [format "%+.7f" $value]
+  set ::$variable [format %+.7f $value]
   return 1
 }
 
@@ -1079,7 +1078,7 @@ scale_zoom ${zoom.level}
 
 # Show tile server's URL
 
-labelframe .tms_url -text [mc l11]:
+labelframe .tms_url -text [mc l11]
 pack .tms_url -in .r -fill x -pady 1
 entry .tms_url.value -textvariable tms.url \
 	-state readonly -takefocus 0 -highlightthickness 0
@@ -1088,12 +1087,11 @@ pack .tms_url.value -fill x
 # Choose folder for tiles and composed image
 
 if {![file isdirectory ${tiles.folder}]} {set tiles.folder $cwd}
-labelframe .tiles_folder -text [mc l31]:
+labelframe .tiles_folder -text [mc l31]
 pack .tiles_folder -in .r -fill x -pady 1
 entry .tiles_folder.value -textvariable tiles.folder \
 	-state readonly -takefocus 0 -highlightthickness 0
-button .tiles_folder.button -style Arrow.TButton \
-	-image ArrowDown -command choose_tiles_folder
+button .tiles_folder.button -style TDownbutton -command choose_tiles_folder
 pack .tiles_folder.button -side right -fill y
 pack .tiles_folder.value -side left -fill x -expand 1
 
@@ -1108,7 +1106,7 @@ proc choose_tiles_folder {} {
 
 # Filename prefix
 
-labelframe .tiles_prefix -labelanchor w -text [mc l33]:
+labelframe .tiles_prefix -labelanchor w -text [mc l33]
 pack .tiles_prefix -in .r -fill x -pady {2 1}
 entry .tiles_prefix.value -textvariable tiles.prefix -width 25 -justify left
 pack .tiles_prefix.value -side right
@@ -1238,12 +1236,12 @@ proc show_hide_toplevel_window {widget} {
   if {$onoff} {
     resize_toplevel_window $widget
     position_toplevel_window $widget
-    scan [wm geometry $widget] "%*dx%*d+%d+%d" x y
+    scan [wm geometry $widget] %*dx%*d+%d+%d x y
     wm transient $widget .
     wm deiconify $widget
     if {[tk windowingsystem] == "x11"} {after idle "wm geometry $widget +$x+$y"}
   } else {
-    scan [wm geometry $widget] "%*dx%*d+%d+%d" x y
+    scan [wm geometry $widget] %*dx%*d+%d+%d x y
     set ::{$widget.dx} [expr $x - [set ::{$widget.x}]]
     set ::{$widget.dy} [expr $y - [set ::{$widget.y}]]
     wm withdraw $widget
@@ -1267,15 +1265,13 @@ proc resize_toplevel_window {widget} {
 proc position_toplevel_window {widget} {
   if {![winfo ismapped .]} return
   update idletasks
-  scan [wm geometry .] "%dx%d+%d+%d" width height x y
+  scan [wm geometry .] %dx%d+%d+%d width height x y
   if {[tk windowingsystem] == "win32"} {
     set bdwidth [expr [winfo rootx .]-$x]
   } elseif {[tk windowingsystem] == "x11"} {
     set bdwidth 2
-    if {[auto_execok xwininfo] == ""} {
-      cputw "Please install program 'xwininfo' by Linux package manager"
-      cputw "to evaluate exact window border width."
-    } elseif {![catch {exec bash -c "export LANG=C;xwininfo -id [wm frame .] \
+    if {[auto_execok xwininfo] != "" && \
+        ![catch {exec bash -c "export LANG=C;xwininfo -id [wm frame .] \
 	| grep Width | cut -d: -f2"} wmwidth]} {
       set bdwidth [expr ($wmwidth-$width)/2]
       set width $wmwidth
@@ -1326,26 +1322,25 @@ pack .shading.asmap -fill x
 
 if {![file isdirectory ${dem.folder}]} {set dem.folder ""}
 
-labelframe .shading.dem_folder -text [mc l81]:
+labelframe .shading.dem_folder -text [mc l81]
 tooltip .shading.dem_folder [mc l81t]
 pack .shading.dem_folder -fill x -pady 1
 entry .shading.dem_folder.value -textvariable dem.folder \
 	-state readonly -takefocus 0 -highlightthickness 0
 tooltip .shading.dem_folder.value [mc l81t]
-button .shading.dem_folder.button -style Arrow.TButton \
-	-image ArrowDown -command choose_dem_folder
+button .shading.dem_folder.button -style TDownbutton -command choose_dem_folder
 pack .shading.dem_folder.button -side right -fill y
 pack .shading.dem_folder.value -side left -fill x -expand 1
 
 proc choose_dem_folder {} {
-  set folder [tk_chooseDirectory -parent . -initialdir ${::dem.folder} \
-	-mustexist 1 -title "$::title - [mc l82]"]
-  if {$folder != "" && [file isdirectory $folder]} {set ::dem.folder $folder}
+  set folder [tk_chooseDirectory -parent .shading -title "$::title - [mc l82]" \
+	-initialdir ${::dem.folder} -mustexist 1]
+  if {$folder != ""} {set ::dem.folder $folder}
 }
 
 # Hillshading algorithm
 
-labelframe .shading.algorithm -labelanchor w -text [mc l83]:
+labelframe .shading.algorithm -labelanchor w -text [mc l83]
 pack .shading.algorithm -fill x -pady 2
 set list {stdasy simplasy hiresasy}
 if {$server_version >= 230001} {lappend list adaptasy}
@@ -1358,12 +1353,12 @@ pack .shading.algorithm.values -side right
 
 # Hillshading algorithm parameters
 
-labelframe .shading.simple -labelanchor w -text [mc l84]:
+labelframe .shading.simple -labelanchor w -text [mc l84]
 entry .shading.simple.value1 -textvariable shading.simple.linearity \
 	-width 8 -justify right
 set .shading.simple.value1.minmax {0 1 0.1}
 tooltip .shading.simple.value1 "0 ≤ [mc l84] ≤ 1"
-label .shading.simple.label2 -text [mc l85]:
+label .shading.simple.label2 -text [mc l85]
 entry .shading.simple.value2 -textvariable shading.simple.scale \
 	-width 8 -justify right
 set .shading.simple.value2.minmax {0 10 0.666}
@@ -1371,7 +1366,7 @@ tooltip .shading.simple.value2 "0 ≤ [mc l85] ≤ 10"
 pack .shading.simple.value1 .shading.simple.label2 .shading.simple.value2 \
 	-side left -expand 1 -fill x -padx {5 0}
 
-labelframe .shading.diffuselight -labelanchor w -text [mc l86]:
+labelframe .shading.diffuselight -labelanchor w -text [mc l86]
 entry .shading.diffuselight.value -textvariable shading.diffuselight.angle \
 	-width 8 -justify right
 set .shading.diffuselight.value.minmax {0 90 50.}
@@ -1380,7 +1375,7 @@ pack .shading.diffuselight.value -side right -padx {3 0}
 
 frame .shading.asy
 foreach i {0 1 2} {
-  label .shading.asy.label$i -text [mc l88$i]:
+  label .shading.asy.label$i -text [mc l88$i]
   entry .shading.asy.value$i -textvariable shading.asy.array($i) \
 	-width 8 -justify right
   grid .shading.asy.label$i -row $i -column 1 -sticky w -padx {0 2}
@@ -1399,7 +1394,7 @@ grid columnconfigure .shading.asy 1 -weight 1
 
 # Hillshading magnitude
 
-labelframe .shading.magnitude -labelanchor w -text [mc l87]:
+labelframe .shading.magnitude -labelanchor w -text [mc l87]
 pack .shading.magnitude -fill x
 entry .shading.magnitude.value -textvariable shading.magnitude \
 	-width 8 -justify right
@@ -1410,14 +1405,14 @@ pack .shading.magnitude.value -side right -padx {3 0}
 # Theme's hillshading zoom
 
 frame .shading.zoom
-checkbutton .shading.zoom.min_apply -text [mc l891]: \
+checkbutton .shading.zoom.min_apply -text [mc l891] \
 	-variable shading.zoom.min.apply \
 	-onvalue true -offvalue false -command update_shading_zoom_levels
 entry .shading.zoom.min_value -textvariable shading.zoom.min.value \
 	-width 8 -justify right
 set .shading.zoom.min_value.minmax {0 25 9}
 tooltip .shading.zoom.min_value "0 ≤ [mc l891] ≤ [mc l892]"
-checkbutton .shading.zoom.max_apply -text [mc l892]: \
+checkbutton .shading.zoom.max_apply -text [mc l892] \
 	-variable shading.zoom.max.apply \
 	-onvalue true -offvalue false -command update_shading_zoom_levels
 entry .shading.zoom.max_value -textvariable shading.zoom.max.value \
@@ -1511,12 +1506,12 @@ set row 0
 
 label .effects.color -text [mc s08]
 
-label .effects.gamma_label -text [mc s09]:
+label .effects.gamma_label -text [mc s09]
 scale .effects.gamma_scale -from 0.01 -to 4.99 -resolution 0.01
 bind .effects.gamma_scale <Shift-Button-1> "%W set 1.00; break"
 label .effects.gamma_value
 
-label .effects.contrast_label -text [mc s10]:
+label .effects.contrast_label -text [mc s10]
 scale .effects.contrast_scale -from 0 -to 254 -resolution 1
 bind .effects.contrast_scale <Shift-Button-1> "%W set 0; break"
 label .effects.contrast_value
@@ -1529,7 +1524,7 @@ foreach item {gamma contrast} {
 	-relief sunken
   incr row
   grid .effects.${item}_label -row $row -column 1 -sticky w -padx {0 2}
-  grid .effects.${item}_scale -row $row -column 2
+  grid .effects.${item}_scale -row $row -column 2 -sticky we
   grid .effects.${item}_value -row $row -column 3
 }
 
@@ -1559,7 +1554,7 @@ hyperlink .server.title https://github.com/telemaxx/mapsforgesrv
 
 # Mapsforge server jar archive
 
-labelframe .server.jar -text [mc x01]:
+labelframe .server.jar -text [mc x01]
 pack .server.jar -fill x -pady 1
 entry .server.jar.value -textvariable server_jar \
 	-state readonly -takefocus 0 -highlightthickness 0
@@ -1567,14 +1562,14 @@ pack .server.jar.value -fill x
 
 # Mapsforge server version
 
-labelframe .server.version -labelanchor w -text [mc x02]:
+labelframe .server.version -labelanchor w -text [mc x02]
 pack .server.version -fill x -pady 1
 label .server.version.value -text $server_string
 pack .server.version.value -side right
 
 # Java runtime version
 
-labelframe .server.jre_version -labelanchor w -text [mc x03]:
+labelframe .server.jre_version -labelanchor w -text [mc x03]
 pack .server.jre_version -fill x -pady 1
 label .server.jre_version.value -text $java_string
 pack .server.jre_version.value -side right
@@ -1591,9 +1586,9 @@ set engines [lsort -dictionary $engines]
 set width 0
 foreach item $engines \
 	{set width [expr max([font measure TkTextFont $item],$width)]}
-set width [expr $width/[font measure TkTextFont "0"]+1]
+set width [expr $width/[font measure TkTextFont 0]+1]
 
-labelframe .server.engine -text [mc x04]:
+labelframe .server.engine -text [mc x04]
 combobox .server.engine.values -width $width \
 	-textvariable rendering.engine -values $engines
 if {[.server.engine.values current] < 0} \
@@ -1605,7 +1600,7 @@ if {[llength $engines] > 1} {
 
 # Server interface
 
-labelframe .server.interface -labelanchor w -text [mc x05]:
+labelframe .server.interface -labelanchor w -text [mc x05]
 combobox .server.interface.values -width 10 \
 	-textvariable tcp.interface -values {localhost all}
 if {[.server.interface.values current] < 0} \
@@ -1615,7 +1610,7 @@ pack .server.interface.values -side right -padx {3 0}
 
 # Server TCP port number
 
-labelframe .server.port -labelanchor w -text [mc x06]:
+labelframe .server.port -labelanchor w -text [mc x06]
 entry .server.port.value -textvariable tcp.port \
 	-width 6 -justify center
 set .server.port.value.minmax "1024 65535 $tcp_port"
@@ -1625,7 +1620,7 @@ pack .server.port.value -side right -padx {3 0}
 
 # Maximum size of TCP listening queue
 
-labelframe .server.maxconn -labelanchor w -text [mc x07]:
+labelframe .server.maxconn -labelanchor w -text [mc x07]
 entry .server.maxconn.value -textvariable tcp.maxconn \
 	-width 6 -justify center
 set .server.maxconn.value.minmax {0 {} 1024}
@@ -1657,7 +1652,7 @@ foreach widget {.server.port.value .server.maxconn.value} {
 
 # Current tile server URL
 
-labelframe .tmsserver.url -text [mc l11]:
+labelframe .tmsserver.url -text [mc l11]
 pack .tmsserver.url -fill x -pady 1
 entry .tmsserver.url.value -textvariable tms.url -width 0
 pack .tmsserver.url.value -fill x
@@ -1678,7 +1673,7 @@ toplevel $wtip -bd 1 -relief solid
 wm withdraw $wtip
 wm overrideredirect $wtip 1
 
-label $wtip.title -bg $bg -fg $fg -padx 2 -anchor w -text [mc l120]:
+label $wtip.title -bg $bg -fg $fg -padx 2 -anchor w -text [mc l120]
 pack $wtip.title -fill x
 
 frame $wtip.comp -bg $bg -padx 10
@@ -1783,11 +1778,10 @@ proc add_server_url {} {
 button .tmsserver.grid.merge -text [mc l15] -command merge_server_file
 grid .tmsserver.grid.merge -row 3 -column 1 -sticky we
 
-labelframe .tmsserver.grid.file -text [mc l151]: -labelanchor w
+labelframe .tmsserver.grid.file -text [mc l151] -labelanchor w
 entry .tmsserver.grid.file.value -textvariable tms.servers \
 	-state readonly -takefocus 0 -highlightthickness 0
-button .tmsserver.grid.file.button -style Arrow.TButton \
-	-image ArrowDown -command set_server_file
+button .tmsserver.grid.file.button -style TDownbutton -command set_server_file
 pack .tmsserver.grid.file.value .tmsserver.grid.file.button \
 	-side left -fill y
 pack configure .tmsserver.grid.file.value -fill x -expand 1 -padx {3 0}
@@ -1814,15 +1808,14 @@ proc set_server_file {} {
   set file ${::tms.servers}
   if {[file exists $file]} {set folder [file dirname $file]} \
   else {set folder ${::ini_folder}}
-  set file [tk_getOpenFile -parent .tmsserver -initialdir $folder \
-	-filetypes [list [list [mc l151] .txt]] \
-	-title "$::title - [mc l15]"]
+  set file [tk_getOpenFile -parent .tmsserver -title "$::title - [mc l15]" \
+	-filetypes [list [list [mc l151] .txt]] -initialdir $folder]
   if {$file != ""} {set ::tms.servers $file}
 }
 
 # Tile server archive
 
-labelframe .tmsserver.list -text [mc l16]:
+labelframe .tmsserver.list -text [mc l16]
 pack .tmsserver.list -fill x -pady 1
 scrollbar .tmsserver.list.scroll -command ".tmsserver.list.values yview"
 listbox .tmsserver.list.values -selectmode single -activestyle none \
@@ -1857,7 +1850,7 @@ foreach event {Enter Leave Control-plus Control-minus \
 	Control-KP_Add Control-KP_Subtract} \
 	{bind $wtest <$event> [bind .tmsserver <$event>]}
 
-label $wtest.title -padx 1 -bd 0 -text [mc l181]:
+label $wtest.title -padx 1 -bd 0 -text [mc l181]
 grid $wtest.title -row 1 -column 1 -sticky w
 text $wtest.text -padx 1 -bd 1 -relief sunken -bg $colorWindow -wrap word
 grid $wtest.text -row 2 -column 1 -sticky we
@@ -1934,7 +1927,7 @@ proc test_server_url {} {
     lassign $item head tail
     set head [string trim $head]
     if {$head == ""} continue
-    set str [format "%-17s" $head]
+    set str [format %-17s $head]
     set tail [string trim $tail]
     if {$tail != ""} {append str ": $tail"}
     set wdt [expr max($wdt,[string length $str])]
@@ -1964,7 +1957,7 @@ proc test_server_url {} {
 # Update global settings to folder ini_folder
 
 proc save_global_settings {} {
-  scan [wm geometry .] "%dx%d+%d+%d" width height x y
+  scan [wm geometry .] %dx%d+%d+%d width height x y
   set ::window.geometry "$x $y $width $height"
   save_settings $::ini_folder/global.ini \
 	rendering.engine maps.contrast maps.gamma \
@@ -2036,7 +2029,8 @@ proc font_size_incr {incr} {
   if {$size < 5 || $size > 20} return
   set fonts {TkDefaultFont TkTextFont TkFixedFont TkTooltipFont}
   foreach item $fonts {font configure $item -size $size}
-  font configure hyperfont -size [expr 1+$size]
+  font configure HyperFont -size [expr 1+$size]
+  update idletasks
   set ::font.size $size
   set height [expr [winfo reqheight .title]-2]
 
@@ -2057,14 +2051,18 @@ proc font_size_incr {incr} {
     foreach item {TCheckbutton TRadiobutton} \
 	{style configure $item -indicatorsize $size -indicatormargin $margin}
   }
-  update idletasks
 
-  foreach item {.xyrange.values .shading.algorithm.values \
-	.server.engine.values .server.interface.values} \
-	{if {[winfo exists $item]} {$item configure -justify left}}
-  foreach item {.effects.gamma_scale .effects.contrast_scale \
-	.zoom_scale .tmsserver.grid.z.scale} \
-	{if {[winfo exists $item]} {$item configure -width $height}}
+  set size [expr $height*0.75]
+  style configure TDownbutton -arrowsize $size
+  style configure TCombobox -arrowsize $size
+  style configure TScrollbar -arrowsize $size
+  foreach item [find_children .] {
+    switch [winfo class $item] {
+      TCombobox {$item configure -justify left}
+      Scale {$item configure -width $height}
+    }
+  }
+
   foreach item {. .shading .effects .server .tmsserver} \
 	{resize_toplevel_window $item}
 }
@@ -2169,7 +2167,7 @@ proc process_kill {process} {
   if {![process_running $process]} return
   namespace upvar $process tid tid pid pid
 
-  thread::send -async -head $tid {set eofmsg m53}
+  catch "thread::send -async -head $tid {set eofmsg m53}"
 
   if {$::tcl_platform(os) == "Windows NT"} {
     catch {exec TASKKILL /F /PID $pid /T}
@@ -2207,7 +2205,7 @@ proc srv_start {} {
     lappend params --patch-module java.desktop="$engine"
   }
 
-# set now [clock format [clock seconds] -format "%Y-%m-%d_%H-%M-%S"]
+# set now [clock format [clock seconds] -format %Y-%m-%d_%H-%M-%S]
 # lappend params -Xloggc:$::cwd/gc.$now.log -XX:+PrintGCDetails
   lappend params -Dslf4j.internal.verbosity=WARN
 # lappend params -Dlog4j.debug
@@ -2632,7 +2630,7 @@ proc run_render_job {} {
 
     set time [expr $stop-$start]
     cputs [mc m75 $time $valid]
-    if {$valid} {cputs [mc m76 [format "%.1f" [expr $time/(1.*$valid)]]]}
+    if {$valid} {cputs [mc m76 [format %.1f [expr $time/(1.*$valid)]]]}
     cputs "... [mc m77]\n"
 
     if {$valid == 0} {set rc 1}
@@ -2649,7 +2647,7 @@ proc run_render_job {} {
   }
 
   if {$::cancel} {
-    cputs "\n[mc m73a]"
+    cputs \n[mc m73a]
     file delete -force $logfile
     cd $::cwd
     return
@@ -2673,7 +2671,7 @@ proc run_render_job {} {
   # Fill missing tiles by white tile
 
   set size ${size.img}
-  set size "${size}x${size}"
+  set size ${size}x${size}
 
   set void $::tmpdir/void.png
   if {$use_magick == "gm"}	{exec $exe convert -size $size xc:white $void}
@@ -2906,7 +2904,7 @@ proc run_render_job {} {
 
   if {!${::tiles.keep}} {
     file delete -force {*}$tiles
-    cputs "\n[mc m83]"
+    cputs \n[mc m83]
   }
 
   break
@@ -2951,7 +2949,9 @@ if {[info exists window.geometry]} {
   catch "wm geometry . +$x+$y"
 }
 font_size_incr 0
+wm attributes . -topmost 1
 wm deiconify .
+wm attributes . -topmost 0
 
 # Wait for valid selection or finish
 
@@ -3013,7 +3013,7 @@ wm withdraw .
 # Wait until output console window was closed
 
 if {[winfo ismapped .konsole]} {
-  console_write "\n[mc m99]\b"
+  console_write \n[mc m99]\b
   wm protocol .konsole WM_DELETE_WINDOW {}
   bind .konsole <ButtonRelease-3> {destroy .konsole}
   tkwait window .konsole
