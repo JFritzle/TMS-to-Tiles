@@ -1,3 +1,8 @@
+2026-12-30
+
+- Simplified font scaling
+- Scroll console to top/bottom line by Home/End key
+
 2026-11-20
 
 - Fixed some user interface issues:

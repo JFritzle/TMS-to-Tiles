@@ -21,7 +21,7 @@ if {[encoding system] != "utf-8"} {
 package require Tk
 wm withdraw .
 
-set version 2026-11-20
+set version 2026-12-30
 set script [file normalize [info script]]
 set title [file tail $script]
 
@@ -200,7 +200,6 @@ TRadiobutton background {focus $colorFocus}
 # Arrow down button
 
 style layout TDownbutton {Downbutton.downarrow -sticky ns}
-style configure TDownbutton {*}[style configure TCombobox -arrowsize]
 style map TDownbutton {*}[style map TButton]
 
 # Global widget bindings
@@ -521,6 +520,8 @@ if {${console.geometry} != ""} {
 
 bind .konsole.txt <Control-a> {%W tag add sel 1.0 end;break}
 bind .konsole.txt <Control-c> {tk_textCopy %W;break}
+bind .konsole.txt <Home> {%W see 1.0;break}
+bind .konsole.txt <End>  {%W see end;break}
 bind .konsole <Control-plus>  {console_font_size_incr +1}
 bind .konsole <Control-minus> {console_font_size_incr -1}
 bind .konsole <Control-KP_Add>      {console_font_size_incr +1}
@@ -1528,6 +1529,7 @@ foreach item {gamma contrast} {
   grid .effects.${item}_value -row $row -column 3
 }
 
+grid columnconfigure .effects 2 -minsize 0
 grid columnconfigure .effects {1 2} -uniform 1
 
 # Reset visual rendering effects
@@ -2030,9 +2032,8 @@ proc font_size_incr {incr} {
   set fonts {TkDefaultFont TkTextFont TkFixedFont TkTooltipFont}
   foreach item $fonts {font configure $item -size $size}
   font configure HyperFont -size [expr 1+$size]
-  update idletasks
   set ::font.size $size
-  set height [expr [winfo reqheight .title]-2]
+  set height [font metrics TkDefaultFont -linespace]
 
   if {$::tcl_version > 8.6} {
     set scale [expr ($height+2)*0.0065]
@@ -2042,9 +2043,9 @@ proc font_size_incr {incr} {
     set size [expr round(($height+3)*0.6)]
     set padx [expr round($size*0.3)]
     switch $::tcl_platform(os) {
-      "Windows NT" {set pady 0.1}
+      "Windows NT" {set pady 0.2}
       "Linux"	   -
-      "Darwin"	   {set pady -0.1}
+      "Darwin"	   {set pady 0.0}
     }
     set pady [expr round($size*$pady)]
     set margin [list 0 $pady $padx 0]
@@ -2052,7 +2053,7 @@ proc font_size_incr {incr} {
 	{style configure $item -indicatorsize $size -indicatormargin $margin}
   }
 
-  set size [expr $height*0.75]
+  set size [expr $height*0.80]
   style configure TDownbutton -arrowsize $size
   style configure TCombobox -arrowsize $size
   style configure TScrollbar -arrowsize $size
